@@ -100,3 +100,29 @@ cd generators/go && go test ./pkg/lexgen/ -run TestCodegen
 ./apps/go/trylex -e m:pemdas '1+2*3'
 ./apps/go/trylex -e g:pemdas '1+2*3'
 ```
+
+## Releasing
+
+From an up-to-date `main`, run [mktags.sh](mktags.sh) with the new version, which must be of the form `vN.N.N`:
+
+```bash
+git checkout main
+git pull
+./mktags.sh v1.2.3
+```
+
+This creates two tags on the current commit, and pushes both to `origin`:
+
+* `v1.2.3` is for the repo as a whole.
+* `go/v1.2.3` is for the Go module, which is in the `go/` subdirectory. Go requires that prefix in order to find the version.
+
+The script tags whatever commit is checked out: it does not check the branch, or whether it is up to date.
+
+Projects which use PGPG can then upgrade:
+
+```bash
+go get github.com/johnkerl/pgpg/go@v1.2.3
+go mod tidy
+```
+
+They should also regenerate their lexers and parsers, since changes to the code-generation templates only take effect in regenerated code.

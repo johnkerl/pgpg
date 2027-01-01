@@ -121,3 +121,14 @@ See **`go/generators/LIBRARY.md`** (if present) for option types and examples.
   -o output.json grammar.bnf
 go tool pprof -http=:8082 cpu.pprof
 ```
+
+## Releasing
+
+```bash
+# From an up-to-date main. The version must be of the form vN.N.N.
+./mktags.sh v1.2.3
+```
+
+This tags the current commit as both `v1.2.3` (the repo) and `go/v1.2.3` (the Go module in `go/`, which needs the prefix), and immediately pushes both tags to `origin`. It does not check the branch, or whether it is up to date.
+
+Downstream projects (e.g. Miller) then run `go get github.com/johnkerl/pgpg/go@v1.2.3` and regenerate their lexers and parsers: template changes only take effect in regenerated code.
