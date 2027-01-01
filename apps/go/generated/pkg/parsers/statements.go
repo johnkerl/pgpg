@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/johnkerl/pgpg/go/lib/pkg/asts"
 	liblexers "github.com/johnkerl/pgpg/go/lib/pkg/lexers"
@@ -46,6 +47,8 @@ func (parser *StatementsParser) parseCore(lexer liblexers.AbstractLexer, astMode
 	if lexer == nil {
 		return nil, false, fmt.Errorf("parser: nil lexer")
 	}
+	actionTable := StatementsParserActions()
+	gotoTable := StatementsParserGotos()
 	stateStack := []int{0}
 	nodeStack := []*asts.ASTNode{}
 	var lookahead *tokens.Token
@@ -66,7 +69,7 @@ func (parser *StatementsParser) parseCore(lexer liblexers.AbstractLexer, astMode
 			return nil, false, fmt.Errorf("lexer error: %s", string(lookahead.Lexeme))
 		}
 		state := stateStack[len(stateStack)-1]
-		action, ok := StatementsParserActions[state][lookahead.Type]
+		action, ok := actionTable[state][lookahead.Type]
 		if !ok {
 			return nil, false, fmt.Errorf("parse error: unexpected %s (%q)", lookahead.Type, string(lookahead.Lexeme))
 		}
@@ -106,7 +109,7 @@ func (parser *StatementsParser) parseCore(lexer liblexers.AbstractLexer, astMode
 				nodeStack = append(nodeStack, node)
 			}
 			state = stateStack[len(stateStack)-1]
-			nextState, ok := StatementsParserGotos[state][prod.lhs]
+			nextState, ok := gotoTable[state][prod.lhs]
 			if !ok {
 				return nil, false, fmt.Errorf("parse error: missing goto for %s", prod.lhs)
 			}
@@ -251,176 +254,186 @@ type StatementsParserProduction struct {
 	rhsCount int
 }
 
-var StatementsParserActions = map[int]map[tokens.TokenType]StatementsParserAction{
-	0: {
-		tokens.TokenTypeEOF:             {Kind: StatementsParserActionReduce, Target: 1},
-		tokens.TokenType("id"):          {Kind: StatementsParserActionShift, Target: 7},
-		tokens.TokenType("if"):          {Kind: StatementsParserActionShift, Target: 8},
-		tokens.TokenType("int_literal"): {Kind: StatementsParserActionShift, Target: 9},
-		tokens.TokenType("print"):       {Kind: StatementsParserActionShift, Target: 10},
-		tokens.TokenType("semicolon"):   {Kind: StatementsParserActionShift, Target: 11},
-	},
-	1: {
-		tokens.TokenType("semicolon"): {Kind: StatementsParserActionShift, Target: 12},
-	},
-	2: {
-		tokens.TokenTypeEOF:             {Kind: StatementsParserActionReduce, Target: 6},
-		tokens.TokenType("id"):          {Kind: StatementsParserActionReduce, Target: 6},
-		tokens.TokenType("if"):          {Kind: StatementsParserActionReduce, Target: 6},
-		tokens.TokenType("int_literal"): {Kind: StatementsParserActionReduce, Target: 6},
-		tokens.TokenType("print"):       {Kind: StatementsParserActionReduce, Target: 6},
-		tokens.TokenType("semicolon"):   {Kind: StatementsParserActionReduce, Target: 6},
-	},
-	3: {
-		tokens.TokenTypeEOF:             {Kind: StatementsParserActionReduce, Target: 7},
-		tokens.TokenType("id"):          {Kind: StatementsParserActionReduce, Target: 7},
-		tokens.TokenType("if"):          {Kind: StatementsParserActionReduce, Target: 7},
-		tokens.TokenType("int_literal"): {Kind: StatementsParserActionReduce, Target: 7},
-		tokens.TokenType("print"):       {Kind: StatementsParserActionReduce, Target: 7},
-		tokens.TokenType("semicolon"):   {Kind: StatementsParserActionReduce, Target: 7},
-	},
-	4: {
-		tokens.TokenTypeEOF:             {Kind: StatementsParserActionAccept},
-		tokens.TokenType("equals"):      {Kind: StatementsParserActionAcceptAndYield},
-		tokens.TokenType("id"):          {Kind: StatementsParserActionAcceptAndYield},
-		tokens.TokenType("if"):          {Kind: StatementsParserActionAcceptAndYield},
-		tokens.TokenType("int_literal"): {Kind: StatementsParserActionAcceptAndYield},
-		tokens.TokenType("lparen"):      {Kind: StatementsParserActionAcceptAndYield},
-		tokens.TokenType("print"):       {Kind: StatementsParserActionAcceptAndYield},
-		tokens.TokenType("rparen"):      {Kind: StatementsParserActionAcceptAndYield},
-		tokens.TokenType("semicolon"):   {Kind: StatementsParserActionAcceptAndYield},
-	},
-	5: {
-		tokens.TokenTypeEOF:             {Kind: StatementsParserActionReduce, Target: 1},
-		tokens.TokenType("id"):          {Kind: StatementsParserActionShift, Target: 7},
-		tokens.TokenType("if"):          {Kind: StatementsParserActionShift, Target: 8},
-		tokens.TokenType("int_literal"): {Kind: StatementsParserActionShift, Target: 9},
-		tokens.TokenType("print"):       {Kind: StatementsParserActionShift, Target: 10},
-		tokens.TokenType("semicolon"):   {Kind: StatementsParserActionShift, Target: 11},
-	},
-	6: {
-		tokens.TokenTypeEOF: {Kind: StatementsParserActionReduce, Target: 3},
-	},
-	7: {
-		tokens.TokenType("equals"): {Kind: StatementsParserActionShift, Target: 14},
-	},
-	8: {
-		tokens.TokenType("lparen"): {Kind: StatementsParserActionShift, Target: 15},
-	},
-	9: {
-		tokens.TokenType("semicolon"): {Kind: StatementsParserActionReduce, Target: 9},
-	},
-	10: {
-		tokens.TokenType("lparen"): {Kind: StatementsParserActionShift, Target: 16},
-	},
-	11: {
-		tokens.TokenTypeEOF:             {Kind: StatementsParserActionReduce, Target: 4},
-		tokens.TokenType("id"):          {Kind: StatementsParserActionReduce, Target: 4},
-		tokens.TokenType("if"):          {Kind: StatementsParserActionReduce, Target: 4},
-		tokens.TokenType("int_literal"): {Kind: StatementsParserActionReduce, Target: 4},
-		tokens.TokenType("print"):       {Kind: StatementsParserActionReduce, Target: 4},
-		tokens.TokenType("semicolon"):   {Kind: StatementsParserActionReduce, Target: 4},
-	},
-	12: {
-		tokens.TokenTypeEOF:             {Kind: StatementsParserActionReduce, Target: 5},
-		tokens.TokenType("id"):          {Kind: StatementsParserActionReduce, Target: 5},
-		tokens.TokenType("if"):          {Kind: StatementsParserActionReduce, Target: 5},
-		tokens.TokenType("int_literal"): {Kind: StatementsParserActionReduce, Target: 5},
-		tokens.TokenType("print"):       {Kind: StatementsParserActionReduce, Target: 5},
-		tokens.TokenType("semicolon"):   {Kind: StatementsParserActionReduce, Target: 5},
-	},
-	13: {
-		tokens.TokenTypeEOF: {Kind: StatementsParserActionReduce, Target: 2},
-	},
-	14: {
-		tokens.TokenType("int_literal"): {Kind: StatementsParserActionShift, Target: 17},
-	},
-	15: {
-		tokens.TokenType("id"):          {Kind: StatementsParserActionShift, Target: 19},
-		tokens.TokenType("int_literal"): {Kind: StatementsParserActionShift, Target: 20},
-	},
-	16: {
-		tokens.TokenType("id"):          {Kind: StatementsParserActionShift, Target: 19},
-		tokens.TokenType("int_literal"): {Kind: StatementsParserActionShift, Target: 20},
-	},
-	17: {
-		tokens.TokenType("semicolon"): {Kind: StatementsParserActionReduce, Target: 8},
-	},
-	18: {
-		tokens.TokenType("rparen"): {Kind: StatementsParserActionShift, Target: 22},
-	},
-	19: {
-		tokens.TokenType("equals"): {Kind: StatementsParserActionShift, Target: 23},
-	},
-	20: {
-		tokens.TokenType("rparen"): {Kind: StatementsParserActionReduce, Target: 9},
-	},
-	21: {
-		tokens.TokenType("rparen"): {Kind: StatementsParserActionShift, Target: 24},
-	},
-	22: {
-		tokens.TokenType("id"):          {Kind: StatementsParserActionShift, Target: 7},
-		tokens.TokenType("if"):          {Kind: StatementsParserActionShift, Target: 8},
-		tokens.TokenType("int_literal"): {Kind: StatementsParserActionShift, Target: 9},
-		tokens.TokenType("print"):       {Kind: StatementsParserActionShift, Target: 10},
-		tokens.TokenType("semicolon"):   {Kind: StatementsParserActionShift, Target: 11},
-	},
-	23: {
-		tokens.TokenType("int_literal"): {Kind: StatementsParserActionShift, Target: 26},
-	},
-	24: {
-		tokens.TokenType("semicolon"): {Kind: StatementsParserActionShift, Target: 27},
-	},
-	25: {
-		tokens.TokenTypeEOF:             {Kind: StatementsParserActionReduce, Target: 10},
-		tokens.TokenType("id"):          {Kind: StatementsParserActionReduce, Target: 10},
-		tokens.TokenType("if"):          {Kind: StatementsParserActionReduce, Target: 10},
-		tokens.TokenType("int_literal"): {Kind: StatementsParserActionReduce, Target: 10},
-		tokens.TokenType("print"):       {Kind: StatementsParserActionReduce, Target: 10},
-		tokens.TokenType("semicolon"):   {Kind: StatementsParserActionReduce, Target: 10},
-	},
-	26: {
-		tokens.TokenType("rparen"): {Kind: StatementsParserActionReduce, Target: 8},
-	},
-	27: {
-		tokens.TokenTypeEOF:             {Kind: StatementsParserActionReduce, Target: 11},
-		tokens.TokenType("id"):          {Kind: StatementsParserActionReduce, Target: 11},
-		tokens.TokenType("if"):          {Kind: StatementsParserActionReduce, Target: 11},
-		tokens.TokenType("int_literal"): {Kind: StatementsParserActionReduce, Target: 11},
-		tokens.TokenType("print"):       {Kind: StatementsParserActionReduce, Target: 11},
-		tokens.TokenType("semicolon"):   {Kind: StatementsParserActionReduce, Target: 11},
-	},
-}
+// The action and goto tables can be large, and Go populates map literals at run time. Building them on
+// first use, rather than at package initialization, spares programs which link in this parser but don't
+// always use it.
 
-var StatementsParserGotos = map[int]map[asts.NodeType]int{
-	0: {
-		asts.NodeType("Expression"):      1,
-		asts.NodeType("IfStatement"):     2,
-		asts.NodeType("PrintStatement"):  3,
-		asts.NodeType("Program"):         4,
-		asts.NodeType("Statement"):       5,
-		asts.NodeType("__pgpg_repeat_1"): 6,
-	},
-	5: {
-		asts.NodeType("Expression"):      1,
-		asts.NodeType("IfStatement"):     2,
-		asts.NodeType("PrintStatement"):  3,
-		asts.NodeType("Statement"):       5,
-		asts.NodeType("__pgpg_repeat_1"): 13,
-	},
-	15: {
-		asts.NodeType("Expression"): 18,
-	},
-	16: {
-		asts.NodeType("Expression"): 21,
-	},
-	22: {
-		asts.NodeType("Expression"):     1,
-		asts.NodeType("IfStatement"):    2,
-		asts.NodeType("PrintStatement"): 3,
-		asts.NodeType("Statement"):      25,
-	},
-}
+// StatementsParserActions returns the action table, which is built on the first call.
+var StatementsParserActions = sync.OnceValue(func() map[int]map[tokens.TokenType]StatementsParserAction {
+	return map[int]map[tokens.TokenType]StatementsParserAction{
+		0: {
+			tokens.TokenTypeEOF:             {Kind: StatementsParserActionReduce, Target: 1},
+			tokens.TokenType("id"):          {Kind: StatementsParserActionShift, Target: 7},
+			tokens.TokenType("if"):          {Kind: StatementsParserActionShift, Target: 8},
+			tokens.TokenType("int_literal"): {Kind: StatementsParserActionShift, Target: 9},
+			tokens.TokenType("print"):       {Kind: StatementsParserActionShift, Target: 10},
+			tokens.TokenType("semicolon"):   {Kind: StatementsParserActionShift, Target: 11},
+		},
+		1: {
+			tokens.TokenType("semicolon"): {Kind: StatementsParserActionShift, Target: 12},
+		},
+		2: {
+			tokens.TokenTypeEOF:             {Kind: StatementsParserActionReduce, Target: 6},
+			tokens.TokenType("id"):          {Kind: StatementsParserActionReduce, Target: 6},
+			tokens.TokenType("if"):          {Kind: StatementsParserActionReduce, Target: 6},
+			tokens.TokenType("int_literal"): {Kind: StatementsParserActionReduce, Target: 6},
+			tokens.TokenType("print"):       {Kind: StatementsParserActionReduce, Target: 6},
+			tokens.TokenType("semicolon"):   {Kind: StatementsParserActionReduce, Target: 6},
+		},
+		3: {
+			tokens.TokenTypeEOF:             {Kind: StatementsParserActionReduce, Target: 7},
+			tokens.TokenType("id"):          {Kind: StatementsParserActionReduce, Target: 7},
+			tokens.TokenType("if"):          {Kind: StatementsParserActionReduce, Target: 7},
+			tokens.TokenType("int_literal"): {Kind: StatementsParserActionReduce, Target: 7},
+			tokens.TokenType("print"):       {Kind: StatementsParserActionReduce, Target: 7},
+			tokens.TokenType("semicolon"):   {Kind: StatementsParserActionReduce, Target: 7},
+		},
+		4: {
+			tokens.TokenTypeEOF:             {Kind: StatementsParserActionAccept},
+			tokens.TokenType("equals"):      {Kind: StatementsParserActionAcceptAndYield},
+			tokens.TokenType("id"):          {Kind: StatementsParserActionAcceptAndYield},
+			tokens.TokenType("if"):          {Kind: StatementsParserActionAcceptAndYield},
+			tokens.TokenType("int_literal"): {Kind: StatementsParserActionAcceptAndYield},
+			tokens.TokenType("lparen"):      {Kind: StatementsParserActionAcceptAndYield},
+			tokens.TokenType("print"):       {Kind: StatementsParserActionAcceptAndYield},
+			tokens.TokenType("rparen"):      {Kind: StatementsParserActionAcceptAndYield},
+			tokens.TokenType("semicolon"):   {Kind: StatementsParserActionAcceptAndYield},
+		},
+		5: {
+			tokens.TokenTypeEOF:             {Kind: StatementsParserActionReduce, Target: 1},
+			tokens.TokenType("id"):          {Kind: StatementsParserActionShift, Target: 7},
+			tokens.TokenType("if"):          {Kind: StatementsParserActionShift, Target: 8},
+			tokens.TokenType("int_literal"): {Kind: StatementsParserActionShift, Target: 9},
+			tokens.TokenType("print"):       {Kind: StatementsParserActionShift, Target: 10},
+			tokens.TokenType("semicolon"):   {Kind: StatementsParserActionShift, Target: 11},
+		},
+		6: {
+			tokens.TokenTypeEOF: {Kind: StatementsParserActionReduce, Target: 3},
+		},
+		7: {
+			tokens.TokenType("equals"): {Kind: StatementsParserActionShift, Target: 14},
+		},
+		8: {
+			tokens.TokenType("lparen"): {Kind: StatementsParserActionShift, Target: 15},
+		},
+		9: {
+			tokens.TokenType("semicolon"): {Kind: StatementsParserActionReduce, Target: 9},
+		},
+		10: {
+			tokens.TokenType("lparen"): {Kind: StatementsParserActionShift, Target: 16},
+		},
+		11: {
+			tokens.TokenTypeEOF:             {Kind: StatementsParserActionReduce, Target: 4},
+			tokens.TokenType("id"):          {Kind: StatementsParserActionReduce, Target: 4},
+			tokens.TokenType("if"):          {Kind: StatementsParserActionReduce, Target: 4},
+			tokens.TokenType("int_literal"): {Kind: StatementsParserActionReduce, Target: 4},
+			tokens.TokenType("print"):       {Kind: StatementsParserActionReduce, Target: 4},
+			tokens.TokenType("semicolon"):   {Kind: StatementsParserActionReduce, Target: 4},
+		},
+		12: {
+			tokens.TokenTypeEOF:             {Kind: StatementsParserActionReduce, Target: 5},
+			tokens.TokenType("id"):          {Kind: StatementsParserActionReduce, Target: 5},
+			tokens.TokenType("if"):          {Kind: StatementsParserActionReduce, Target: 5},
+			tokens.TokenType("int_literal"): {Kind: StatementsParserActionReduce, Target: 5},
+			tokens.TokenType("print"):       {Kind: StatementsParserActionReduce, Target: 5},
+			tokens.TokenType("semicolon"):   {Kind: StatementsParserActionReduce, Target: 5},
+		},
+		13: {
+			tokens.TokenTypeEOF: {Kind: StatementsParserActionReduce, Target: 2},
+		},
+		14: {
+			tokens.TokenType("int_literal"): {Kind: StatementsParserActionShift, Target: 17},
+		},
+		15: {
+			tokens.TokenType("id"):          {Kind: StatementsParserActionShift, Target: 19},
+			tokens.TokenType("int_literal"): {Kind: StatementsParserActionShift, Target: 20},
+		},
+		16: {
+			tokens.TokenType("id"):          {Kind: StatementsParserActionShift, Target: 19},
+			tokens.TokenType("int_literal"): {Kind: StatementsParserActionShift, Target: 20},
+		},
+		17: {
+			tokens.TokenType("semicolon"): {Kind: StatementsParserActionReduce, Target: 8},
+		},
+		18: {
+			tokens.TokenType("rparen"): {Kind: StatementsParserActionShift, Target: 22},
+		},
+		19: {
+			tokens.TokenType("equals"): {Kind: StatementsParserActionShift, Target: 23},
+		},
+		20: {
+			tokens.TokenType("rparen"): {Kind: StatementsParserActionReduce, Target: 9},
+		},
+		21: {
+			tokens.TokenType("rparen"): {Kind: StatementsParserActionShift, Target: 24},
+		},
+		22: {
+			tokens.TokenType("id"):          {Kind: StatementsParserActionShift, Target: 7},
+			tokens.TokenType("if"):          {Kind: StatementsParserActionShift, Target: 8},
+			tokens.TokenType("int_literal"): {Kind: StatementsParserActionShift, Target: 9},
+			tokens.TokenType("print"):       {Kind: StatementsParserActionShift, Target: 10},
+			tokens.TokenType("semicolon"):   {Kind: StatementsParserActionShift, Target: 11},
+		},
+		23: {
+			tokens.TokenType("int_literal"): {Kind: StatementsParserActionShift, Target: 26},
+		},
+		24: {
+			tokens.TokenType("semicolon"): {Kind: StatementsParserActionShift, Target: 27},
+		},
+		25: {
+			tokens.TokenTypeEOF:             {Kind: StatementsParserActionReduce, Target: 10},
+			tokens.TokenType("id"):          {Kind: StatementsParserActionReduce, Target: 10},
+			tokens.TokenType("if"):          {Kind: StatementsParserActionReduce, Target: 10},
+			tokens.TokenType("int_literal"): {Kind: StatementsParserActionReduce, Target: 10},
+			tokens.TokenType("print"):       {Kind: StatementsParserActionReduce, Target: 10},
+			tokens.TokenType("semicolon"):   {Kind: StatementsParserActionReduce, Target: 10},
+		},
+		26: {
+			tokens.TokenType("rparen"): {Kind: StatementsParserActionReduce, Target: 8},
+		},
+		27: {
+			tokens.TokenTypeEOF:             {Kind: StatementsParserActionReduce, Target: 11},
+			tokens.TokenType("id"):          {Kind: StatementsParserActionReduce, Target: 11},
+			tokens.TokenType("if"):          {Kind: StatementsParserActionReduce, Target: 11},
+			tokens.TokenType("int_literal"): {Kind: StatementsParserActionReduce, Target: 11},
+			tokens.TokenType("print"):       {Kind: StatementsParserActionReduce, Target: 11},
+			tokens.TokenType("semicolon"):   {Kind: StatementsParserActionReduce, Target: 11},
+		},
+	}
+})
+
+// StatementsParserGotos returns the goto table, which is built on the first call.
+var StatementsParserGotos = sync.OnceValue(func() map[int]map[asts.NodeType]int {
+	return map[int]map[asts.NodeType]int{
+		0: {
+			asts.NodeType("Expression"):      1,
+			asts.NodeType("IfStatement"):     2,
+			asts.NodeType("PrintStatement"):  3,
+			asts.NodeType("Program"):         4,
+			asts.NodeType("Statement"):       5,
+			asts.NodeType("__pgpg_repeat_1"): 6,
+		},
+		5: {
+			asts.NodeType("Expression"):      1,
+			asts.NodeType("IfStatement"):     2,
+			asts.NodeType("PrintStatement"):  3,
+			asts.NodeType("Statement"):       5,
+			asts.NodeType("__pgpg_repeat_1"): 13,
+		},
+		15: {
+			asts.NodeType("Expression"): 18,
+		},
+		16: {
+			asts.NodeType("Expression"): 21,
+		},
+		22: {
+			asts.NodeType("Expression"):     1,
+			asts.NodeType("IfStatement"):    2,
+			asts.NodeType("PrintStatement"): 3,
+			asts.NodeType("Statement"):      25,
+		},
+	}
+})
 
 var StatementsParserProductions = []StatementsParserProduction{
 	{lhs: asts.NodeType("__pgpg_start_2"), rhsCount: 1},

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/johnkerl/pgpg/go/lib/pkg/asts"
 	liblexers "github.com/johnkerl/pgpg/go/lib/pkg/lexers"
@@ -46,6 +47,8 @@ func (parser *LISPParser) parseCore(lexer liblexers.AbstractLexer, astMode strin
 	if lexer == nil {
 		return nil, false, fmt.Errorf("parser: nil lexer")
 	}
+	actionTable := LISPParserActions()
+	gotoTable := LISPParserGotos()
 	stateStack := []int{0}
 	nodeStack := []*asts.ASTNode{}
 	var lookahead *tokens.Token
@@ -66,7 +69,7 @@ func (parser *LISPParser) parseCore(lexer liblexers.AbstractLexer, astMode strin
 			return nil, false, fmt.Errorf("lexer error: %s", string(lookahead.Lexeme))
 		}
 		state := stateStack[len(stateStack)-1]
-		action, ok := LISPParserActions[state][lookahead.Type]
+		action, ok := actionTable[state][lookahead.Type]
 		if !ok {
 			return nil, false, fmt.Errorf("parse error: unexpected %s (%q)", lookahead.Type, string(lookahead.Lexeme))
 		}
@@ -106,7 +109,7 @@ func (parser *LISPParser) parseCore(lexer liblexers.AbstractLexer, astMode strin
 				nodeStack = append(nodeStack, node)
 			}
 			state = stateStack[len(stateStack)-1]
-			nextState, ok := LISPParserGotos[state][prod.lhs]
+			nextState, ok := gotoTable[state][prod.lhs]
 			if !ok {
 				return nil, false, fmt.Errorf("parse error: missing goto for %s", prod.lhs)
 			}
@@ -251,133 +254,143 @@ type LISPParserProduction struct {
 	rhsCount int
 }
 
-var LISPParserActions = map[int]map[tokens.TokenType]LISPParserAction{
-	0: {
-		tokens.TokenType("identifier"): {Kind: LISPParserActionShift, Target: 5},
-		tokens.TokenType("lparen"):     {Kind: LISPParserActionShift, Target: 6},
-	},
-	1: {
-		tokens.TokenTypeEOF:            {Kind: LISPParserActionReduce, Target: 2},
-		tokens.TokenType("identifier"): {Kind: LISPParserActionReduce, Target: 2},
-		tokens.TokenType("lparen"):     {Kind: LISPParserActionReduce, Target: 2},
-	},
-	2: {
-		tokens.TokenTypeEOF:            {Kind: LISPParserActionReduce, Target: 3},
-		tokens.TokenType("identifier"): {Kind: LISPParserActionReduce, Target: 3},
-		tokens.TokenType("lparen"):     {Kind: LISPParserActionReduce, Target: 3},
-	},
-	3: {
-		tokens.TokenTypeEOF:            {Kind: LISPParserActionAccept},
-		tokens.TokenType("identifier"): {Kind: LISPParserActionAcceptAndYield},
-		tokens.TokenType("lparen"):     {Kind: LISPParserActionAcceptAndYield},
-		tokens.TokenType("rparen"):     {Kind: LISPParserActionAcceptAndYield},
-	},
-	4: {
-		tokens.TokenTypeEOF:            {Kind: LISPParserActionReduce, Target: 1},
-		tokens.TokenType("identifier"): {Kind: LISPParserActionAcceptAndYield},
-		tokens.TokenType("lparen"):     {Kind: LISPParserActionAcceptAndYield},
-		tokens.TokenType("rparen"):     {Kind: LISPParserActionAcceptAndYield},
-	},
-	5: {
-		tokens.TokenTypeEOF:            {Kind: LISPParserActionReduce, Target: 7},
-		tokens.TokenType("identifier"): {Kind: LISPParserActionReduce, Target: 7},
-		tokens.TokenType("lparen"):     {Kind: LISPParserActionReduce, Target: 7},
-	},
-	6: {
-		tokens.TokenType("identifier"): {Kind: LISPParserActionShift, Target: 10},
-		tokens.TokenType("lparen"):     {Kind: LISPParserActionShift, Target: 11},
-	},
-	7: {
-		tokens.TokenType("identifier"): {Kind: LISPParserActionReduce, Target: 2},
-		tokens.TokenType("lparen"):     {Kind: LISPParserActionReduce, Target: 2},
-		tokens.TokenType("rparen"):     {Kind: LISPParserActionReduce, Target: 2},
-	},
-	8: {
-		tokens.TokenType("identifier"): {Kind: LISPParserActionReduce, Target: 3},
-		tokens.TokenType("lparen"):     {Kind: LISPParserActionReduce, Target: 3},
-		tokens.TokenType("rparen"):     {Kind: LISPParserActionReduce, Target: 3},
-	},
-	9: {
-		tokens.TokenType("identifier"): {Kind: LISPParserActionShift, Target: 10},
-		tokens.TokenType("lparen"):     {Kind: LISPParserActionShift, Target: 11},
-		tokens.TokenType("rparen"):     {Kind: LISPParserActionReduce, Target: 4},
-	},
-	10: {
-		tokens.TokenType("identifier"): {Kind: LISPParserActionReduce, Target: 7},
-		tokens.TokenType("lparen"):     {Kind: LISPParserActionReduce, Target: 7},
-		tokens.TokenType("rparen"):     {Kind: LISPParserActionReduce, Target: 7},
-	},
-	11: {
-		tokens.TokenType("identifier"): {Kind: LISPParserActionShift, Target: 10},
-		tokens.TokenType("lparen"):     {Kind: LISPParserActionShift, Target: 11},
-	},
-	12: {
-		tokens.TokenType("identifier"): {Kind: LISPParserActionShift, Target: 10},
-		tokens.TokenType("lparen"):     {Kind: LISPParserActionShift, Target: 11},
-		tokens.TokenType("rparen"):     {Kind: LISPParserActionReduce, Target: 4},
-	},
-	13: {
-		tokens.TokenType("rparen"): {Kind: LISPParserActionShift, Target: 16},
-	},
-	14: {
-		tokens.TokenType("identifier"): {Kind: LISPParserActionShift, Target: 10},
-		tokens.TokenType("lparen"):     {Kind: LISPParserActionShift, Target: 11},
-		tokens.TokenType("rparen"):     {Kind: LISPParserActionReduce, Target: 4},
-	},
-	15: {
-		tokens.TokenType("rparen"): {Kind: LISPParserActionReduce, Target: 5},
-	},
-	16: {
-		tokens.TokenTypeEOF:            {Kind: LISPParserActionReduce, Target: 6},
-		tokens.TokenType("identifier"): {Kind: LISPParserActionReduce, Target: 6},
-		tokens.TokenType("lparen"):     {Kind: LISPParserActionReduce, Target: 6},
-	},
-	17: {
-		tokens.TokenType("rparen"): {Kind: LISPParserActionShift, Target: 18},
-	},
-	18: {
-		tokens.TokenType("identifier"): {Kind: LISPParserActionReduce, Target: 6},
-		tokens.TokenType("lparen"):     {Kind: LISPParserActionReduce, Target: 6},
-		tokens.TokenType("rparen"):     {Kind: LISPParserActionReduce, Target: 6},
-	},
-}
+// The action and goto tables can be large, and Go populates map literals at run time. Building them on
+// first use, rather than at package initialization, spares programs which link in this parser but don't
+// always use it.
 
-var LISPParserGotos = map[int]map[asts.NodeType]int{
-	0: {
-		asts.NodeType("Atom"):         1,
-		asts.NodeType("List"):         2,
-		asts.NodeType("Root"):         3,
-		asts.NodeType("S_expression"): 4,
-	},
-	6: {
-		asts.NodeType("Atom"):         7,
-		asts.NodeType("List"):         8,
-		asts.NodeType("S_expression"): 9,
-	},
-	9: {
-		asts.NodeType("Atom"):            7,
-		asts.NodeType("List"):            8,
-		asts.NodeType("S_expression"):    12,
-		asts.NodeType("__pgpg_repeat_1"): 13,
-	},
-	11: {
-		asts.NodeType("Atom"):         7,
-		asts.NodeType("List"):         8,
-		asts.NodeType("S_expression"): 14,
-	},
-	12: {
-		asts.NodeType("Atom"):            7,
-		asts.NodeType("List"):            8,
-		asts.NodeType("S_expression"):    12,
-		asts.NodeType("__pgpg_repeat_1"): 15,
-	},
-	14: {
-		asts.NodeType("Atom"):            7,
-		asts.NodeType("List"):            8,
-		asts.NodeType("S_expression"):    12,
-		asts.NodeType("__pgpg_repeat_1"): 17,
-	},
-}
+// LISPParserActions returns the action table, which is built on the first call.
+var LISPParserActions = sync.OnceValue(func() map[int]map[tokens.TokenType]LISPParserAction {
+	return map[int]map[tokens.TokenType]LISPParserAction{
+		0: {
+			tokens.TokenType("identifier"): {Kind: LISPParserActionShift, Target: 5},
+			tokens.TokenType("lparen"):     {Kind: LISPParserActionShift, Target: 6},
+		},
+		1: {
+			tokens.TokenTypeEOF:            {Kind: LISPParserActionReduce, Target: 2},
+			tokens.TokenType("identifier"): {Kind: LISPParserActionReduce, Target: 2},
+			tokens.TokenType("lparen"):     {Kind: LISPParserActionReduce, Target: 2},
+		},
+		2: {
+			tokens.TokenTypeEOF:            {Kind: LISPParserActionReduce, Target: 3},
+			tokens.TokenType("identifier"): {Kind: LISPParserActionReduce, Target: 3},
+			tokens.TokenType("lparen"):     {Kind: LISPParserActionReduce, Target: 3},
+		},
+		3: {
+			tokens.TokenTypeEOF:            {Kind: LISPParserActionAccept},
+			tokens.TokenType("identifier"): {Kind: LISPParserActionAcceptAndYield},
+			tokens.TokenType("lparen"):     {Kind: LISPParserActionAcceptAndYield},
+			tokens.TokenType("rparen"):     {Kind: LISPParserActionAcceptAndYield},
+		},
+		4: {
+			tokens.TokenTypeEOF:            {Kind: LISPParserActionReduce, Target: 1},
+			tokens.TokenType("identifier"): {Kind: LISPParserActionAcceptAndYield},
+			tokens.TokenType("lparen"):     {Kind: LISPParserActionAcceptAndYield},
+			tokens.TokenType("rparen"):     {Kind: LISPParserActionAcceptAndYield},
+		},
+		5: {
+			tokens.TokenTypeEOF:            {Kind: LISPParserActionReduce, Target: 7},
+			tokens.TokenType("identifier"): {Kind: LISPParserActionReduce, Target: 7},
+			tokens.TokenType("lparen"):     {Kind: LISPParserActionReduce, Target: 7},
+		},
+		6: {
+			tokens.TokenType("identifier"): {Kind: LISPParserActionShift, Target: 10},
+			tokens.TokenType("lparen"):     {Kind: LISPParserActionShift, Target: 11},
+		},
+		7: {
+			tokens.TokenType("identifier"): {Kind: LISPParserActionReduce, Target: 2},
+			tokens.TokenType("lparen"):     {Kind: LISPParserActionReduce, Target: 2},
+			tokens.TokenType("rparen"):     {Kind: LISPParserActionReduce, Target: 2},
+		},
+		8: {
+			tokens.TokenType("identifier"): {Kind: LISPParserActionReduce, Target: 3},
+			tokens.TokenType("lparen"):     {Kind: LISPParserActionReduce, Target: 3},
+			tokens.TokenType("rparen"):     {Kind: LISPParserActionReduce, Target: 3},
+		},
+		9: {
+			tokens.TokenType("identifier"): {Kind: LISPParserActionShift, Target: 10},
+			tokens.TokenType("lparen"):     {Kind: LISPParserActionShift, Target: 11},
+			tokens.TokenType("rparen"):     {Kind: LISPParserActionReduce, Target: 4},
+		},
+		10: {
+			tokens.TokenType("identifier"): {Kind: LISPParserActionReduce, Target: 7},
+			tokens.TokenType("lparen"):     {Kind: LISPParserActionReduce, Target: 7},
+			tokens.TokenType("rparen"):     {Kind: LISPParserActionReduce, Target: 7},
+		},
+		11: {
+			tokens.TokenType("identifier"): {Kind: LISPParserActionShift, Target: 10},
+			tokens.TokenType("lparen"):     {Kind: LISPParserActionShift, Target: 11},
+		},
+		12: {
+			tokens.TokenType("identifier"): {Kind: LISPParserActionShift, Target: 10},
+			tokens.TokenType("lparen"):     {Kind: LISPParserActionShift, Target: 11},
+			tokens.TokenType("rparen"):     {Kind: LISPParserActionReduce, Target: 4},
+		},
+		13: {
+			tokens.TokenType("rparen"): {Kind: LISPParserActionShift, Target: 16},
+		},
+		14: {
+			tokens.TokenType("identifier"): {Kind: LISPParserActionShift, Target: 10},
+			tokens.TokenType("lparen"):     {Kind: LISPParserActionShift, Target: 11},
+			tokens.TokenType("rparen"):     {Kind: LISPParserActionReduce, Target: 4},
+		},
+		15: {
+			tokens.TokenType("rparen"): {Kind: LISPParserActionReduce, Target: 5},
+		},
+		16: {
+			tokens.TokenTypeEOF:            {Kind: LISPParserActionReduce, Target: 6},
+			tokens.TokenType("identifier"): {Kind: LISPParserActionReduce, Target: 6},
+			tokens.TokenType("lparen"):     {Kind: LISPParserActionReduce, Target: 6},
+		},
+		17: {
+			tokens.TokenType("rparen"): {Kind: LISPParserActionShift, Target: 18},
+		},
+		18: {
+			tokens.TokenType("identifier"): {Kind: LISPParserActionReduce, Target: 6},
+			tokens.TokenType("lparen"):     {Kind: LISPParserActionReduce, Target: 6},
+			tokens.TokenType("rparen"):     {Kind: LISPParserActionReduce, Target: 6},
+		},
+	}
+})
+
+// LISPParserGotos returns the goto table, which is built on the first call.
+var LISPParserGotos = sync.OnceValue(func() map[int]map[asts.NodeType]int {
+	return map[int]map[asts.NodeType]int{
+		0: {
+			asts.NodeType("Atom"):         1,
+			asts.NodeType("List"):         2,
+			asts.NodeType("Root"):         3,
+			asts.NodeType("S_expression"): 4,
+		},
+		6: {
+			asts.NodeType("Atom"):         7,
+			asts.NodeType("List"):         8,
+			asts.NodeType("S_expression"): 9,
+		},
+		9: {
+			asts.NodeType("Atom"):            7,
+			asts.NodeType("List"):            8,
+			asts.NodeType("S_expression"):    12,
+			asts.NodeType("__pgpg_repeat_1"): 13,
+		},
+		11: {
+			asts.NodeType("Atom"):         7,
+			asts.NodeType("List"):         8,
+			asts.NodeType("S_expression"): 14,
+		},
+		12: {
+			asts.NodeType("Atom"):            7,
+			asts.NodeType("List"):            8,
+			asts.NodeType("S_expression"):    12,
+			asts.NodeType("__pgpg_repeat_1"): 15,
+		},
+		14: {
+			asts.NodeType("Atom"):            7,
+			asts.NodeType("List"):            8,
+			asts.NodeType("S_expression"):    12,
+			asts.NodeType("__pgpg_repeat_1"): 17,
+		},
+	}
+})
 
 var LISPParserProductions = []LISPParserProduction{
 	{lhs: asts.NodeType("__pgpg_start_2"), rhsCount: 1},

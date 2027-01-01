@@ -214,4 +214,36 @@ func TestGenerateGoParserCodeWithAdoptedGrandchildrenRespectsType(t *testing.T) 
 	}
 }
 
+// TestGenerateGoParserCodeBuildsTablesLazily verifies that the action and goto tables are built on
+// first use, not at package initialization: for large grammars the latter dominates the startup time of
+// any program which links in the parser.
+func TestGenerateGoParserCodeBuildsTablesLazily(t *testing.T) {
+	for _, hintMode := range []string{"", "hints"} {
+		tables := &Tables{
+			StartSymbol: "Root",
+			Actions: map[int]map[string]Action{
+				0: {"a": {Type: "shift", Target: 1}},
+				1: {eofSymbol: {Type: "reduce", Target: 0}},
+				2: {eofSymbol: {Type: "accept"}},
+			},
+			Gotos:       map[int]map[string]int{0: {"Root": 2}},
+			Productions: []Production{{LHS: "Root", RHS: []Symbol{{Name: "a", Terminal: true}}}},
+			HintMode:    hintMode,
+		}
+		code, err := GenerateCode(tables, ParseCodegenOptions{Package: "parsers", Type: "LazyTestParser", Format: true})
+		if err != nil {
+			t.Fatalf("hint mode %q: GenerateCode() error: %v", hintMode, err)
+		}
+		codeStr := string(code)
+		for _, want := range []string{
+			"var LazyTestParserActions = sync.OnceValue(func() map[int]map[tokens.TokenType]LazyTestParserAction {",
+			"var LazyTestParserGotos = sync.OnceValue(func() map[int]map[asts.NodeType]int {",
+		} {
+			if !strings.Contains(codeStr, want) {
+				t.Errorf("hint mode %q: generated code should contain %q", hintMode, want)
+			}
+		}
+	}
+}
+
 func strPtr(s string) *string { return &s }
