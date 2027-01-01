@@ -47,38 +47,34 @@ an evolving template for ways to use PGPG.
 ## Build commands
 
 ```bash
-# Build everything (lib, generator, apps/go/generated, apps/go) and run tests
+# Build everything (go, apps/go/generated, apps/go), and run tests
 make
-make -C lib/go test
-make -C generators/go test
+make test
 
-# Build and test individual modules
-make -C lib/go             # Build lib (core libraries for generators)
-make -C lib/go test        # Run lib tests
-make -C generators/go      # Build generator executables
-make -C generators/go test # Run generator tests
+# Build and test individual parts
+make -C go                 # Build lib and generators; install generator executables to go/bin
+make -C go test            # Run lib and generator tests
 make -C apps/go/generated  # Generate lexers/parsers (output: apps/go/generated, apps/jsons)
 make -C apps/go            # Build CLI runner tools
+make -C apps/go test       # Run sample-app tests
 
 # Format code
-make -C lib/go fmt
-make -C generators/go fmt
+make -C go fmt
 make -C apps/go/generated fmt
 make -C apps/go fmt
 
 # Static analysis (requires: go install honnef.co/go/tools/cmd/staticcheck@latest)
-make -C generators/go staticcheck
+make -C go staticcheck
 
 # Pre-push check (fmt + build + test)
-make -C lib/go dev
-make -C generators/go dev
+make -C go dev
 ```
 
 ## Running a single test
 
 ```bash
-cd lib/go    && go test ./pkg/lexers/ -run TestEBNFLexer
-cd generators/go && go test ./pkg/lexgen/ -run TestCodegen
+cd go && go test ./lib/pkg/lexers/ -run TestEBNFLexer
+cd go && go test ./generators/pkg/lexgen/ -run TestGenerateGoLexerCode
 ```
 
 ## Testing parsers interactively
