@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/johnkerl/pgpg/go/lib/pkg/asts"
 	liblexers "github.com/johnkerl/pgpg/go/lib/pkg/lexers"
@@ -30,6 +31,8 @@ func (parser *PEMDASPlainParser) Parse(lexer liblexers.AbstractLexer, astMode st
 	if lexer == nil {
 		return nil, fmt.Errorf("parser: nil lexer")
 	}
+	actionTable := PEMDASPlainParserActions()
+	gotoTable := PEMDASPlainParserGotos()
 	stateStack := []int{0}
 	nodeStack := []*asts.ASTNode{}
 	lookahead := lexer.Scan()
@@ -44,7 +47,7 @@ func (parser *PEMDASPlainParser) Parse(lexer liblexers.AbstractLexer, astMode st
 			return nil, fmt.Errorf("lexer error: %s", string(lookahead.Lexeme))
 		}
 		state := stateStack[len(stateStack)-1]
-		action, ok := PEMDASPlainParserActions[state][lookahead.Type]
+		action, ok := actionTable[state][lookahead.Type]
 		if !ok {
 			return nil, fmt.Errorf("parse error: unexpected %s (%q)", lookahead.Type, string(lookahead.Lexeme))
 		}
@@ -84,7 +87,7 @@ func (parser *PEMDASPlainParser) Parse(lexer liblexers.AbstractLexer, astMode st
 				nodeStack = append(nodeStack, node)
 			}
 			state = stateStack[len(stateStack)-1]
-			nextState, ok := PEMDASPlainParserGotos[state][prod.lhs]
+			nextState, ok := gotoTable[state][prod.lhs]
 			if !ok {
 				return nil, fmt.Errorf("parse error: missing goto for %s", prod.lhs)
 			}
@@ -117,6 +120,8 @@ func (parser *PEMDASPlainParser) ParseOne(lexer liblexers.AbstractLexer, astMode
 	if lexer == nil {
 		return nil, false, fmt.Errorf("parser: nil lexer")
 	}
+	actionTable := PEMDASPlainParserActions()
+	gotoTable := PEMDASPlainParserGotos()
 	stateStack := []int{0}
 	nodeStack := []*asts.ASTNode{}
 	var lookahead *tokens.Token
@@ -137,7 +142,7 @@ func (parser *PEMDASPlainParser) ParseOne(lexer liblexers.AbstractLexer, astMode
 			return nil, false, fmt.Errorf("lexer error: %s", string(lookahead.Lexeme))
 		}
 		state := stateStack[len(stateStack)-1]
-		action, ok := PEMDASPlainParserActions[state][lookahead.Type]
+		action, ok := actionTable[state][lookahead.Type]
 		if !ok {
 			return nil, false, fmt.Errorf("parse error: unexpected %s (%q)", lookahead.Type, string(lookahead.Lexeme))
 		}
@@ -177,7 +182,7 @@ func (parser *PEMDASPlainParser) ParseOne(lexer liblexers.AbstractLexer, astMode
 				nodeStack = append(nodeStack, node)
 			}
 			state = stateStack[len(stateStack)-1]
-			nextState, ok := PEMDASPlainParserGotos[state][prod.lhs]
+			nextState, ok := gotoTable[state][prod.lhs]
 			if !ok {
 				return nil, false, fmt.Errorf("parse error: missing goto for %s", prod.lhs)
 			}
@@ -319,577 +324,587 @@ type PEMDASPlainParserProduction struct {
 	rhsCount int
 }
 
-var PEMDASPlainParserActions = map[int]map[tokens.TokenType]PEMDASPlainParserAction{
-	0: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 12},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 13},
-	},
-	1: {
-		tokens.TokenTypeEOF:             {Kind: PEMDASPlainParserActionReduce, Target: 3},
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionReduce, Target: 3},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionReduce, Target: 3},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 14},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 15},
-	},
-	2: {
-		tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 13},
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 13},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 13},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 13},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 13},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 13},
-	},
-	3: {
-		tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 6},
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionShift, Target: 16},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 6},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionShift, Target: 17},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 6},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionShift, Target: 18},
-	},
-	4: {
-		tokens.TokenTypeEOF:                {Kind: PEMDASPlainParserActionReduce, Target: 16},
-		tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionReduce, Target: 16},
-		tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionShift, Target: 19},
-		tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionReduce, Target: 16},
-		tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionReduce, Target: 16},
-		tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionReduce, Target: 16},
-		tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionReduce, Target: 16},
-	},
-	5: {
-		tokens.TokenTypeEOF:                {Kind: PEMDASPlainParserActionReduce, Target: 18},
-		tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionReduce, Target: 18},
-		tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionReduce, Target: 18},
-		tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionReduce, Target: 18},
-		tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionReduce, Target: 18},
-		tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionReduce, Target: 18},
-		tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionReduce, Target: 18},
-	},
-	6: {
-		tokens.TokenTypeEOF:             {Kind: PEMDASPlainParserActionReduce, Target: 2},
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionReduce, Target: 2},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionReduce, Target: 2},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionReduce, Target: 2},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionReduce, Target: 2},
-	},
-	7: {
-		tokens.TokenTypeEOF:                {Kind: PEMDASPlainParserActionAccept},
-		tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionAcceptAndYield},
-		tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionAcceptAndYield},
-		tokens.TokenType("int_literal"):    {Kind: PEMDASPlainParserActionAcceptAndYield},
-		tokens.TokenType("lparen"):         {Kind: PEMDASPlainParserActionAcceptAndYield},
-		tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionAcceptAndYield},
-		tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionAcceptAndYield},
-		tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionAcceptAndYield},
-		tokens.TokenType("rparen"):         {Kind: PEMDASPlainParserActionAcceptAndYield},
-		tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionAcceptAndYield},
-	},
-	8: {
-		tokens.TokenTypeEOF:                {Kind: PEMDASPlainParserActionReduce, Target: 1},
-		tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionAcceptAndYield},
-		tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionAcceptAndYield},
-		tokens.TokenType("int_literal"):    {Kind: PEMDASPlainParserActionAcceptAndYield},
-		tokens.TokenType("lparen"):         {Kind: PEMDASPlainParserActionAcceptAndYield},
-		tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionAcceptAndYield},
-		tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionAcceptAndYield},
-		tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionAcceptAndYield},
-		tokens.TokenType("rparen"):         {Kind: PEMDASPlainParserActionAcceptAndYield},
-		tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionAcceptAndYield},
-	},
-	9: {
-		tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 10},
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 10},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 10},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 10},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 10},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 10},
-	},
-	10: {
-		tokens.TokenTypeEOF:                {Kind: PEMDASPlainParserActionReduce, Target: 19},
-		tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionReduce, Target: 19},
-		tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionReduce, Target: 19},
-		tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionReduce, Target: 19},
-		tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionReduce, Target: 19},
-		tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionReduce, Target: 19},
-		tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionReduce, Target: 19},
-	},
-	11: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 29},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 30},
-	},
-	12: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 12},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 13},
-	},
-	13: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
-	},
-	14: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 12},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 13},
-	},
-	15: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 12},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 13},
-	},
-	16: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 12},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 13},
-	},
-	17: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 12},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 13},
-	},
-	18: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 12},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 13},
-	},
-	19: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 39},
-	},
-	20: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionReduce, Target: 3},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionReduce, Target: 3},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 40},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 41},
-		tokens.TokenType("rparen"):      {Kind: PEMDASPlainParserActionReduce, Target: 3},
-	},
-	21: {
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 13},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 13},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 13},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 13},
-		tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 13},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 13},
-	},
-	22: {
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionShift, Target: 42},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 6},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionShift, Target: 43},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 6},
-		tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 6},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionShift, Target: 44},
-	},
-	23: {
-		tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionReduce, Target: 16},
-		tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionShift, Target: 45},
-		tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionReduce, Target: 16},
-		tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionReduce, Target: 16},
-		tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionReduce, Target: 16},
-		tokens.TokenType("rparen"):         {Kind: PEMDASPlainParserActionReduce, Target: 16},
-		tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionReduce, Target: 16},
-	},
-	24: {
-		tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionReduce, Target: 18},
-		tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionReduce, Target: 18},
-		tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionReduce, Target: 18},
-		tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionReduce, Target: 18},
-		tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionReduce, Target: 18},
-		tokens.TokenType("rparen"):         {Kind: PEMDASPlainParserActionReduce, Target: 18},
-		tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionReduce, Target: 18},
-	},
-	25: {
-		tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionShift, Target: 46},
-	},
-	26: {
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 10},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 10},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 10},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 10},
-		tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 10},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 10},
-	},
-	27: {
-		tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionReduce, Target: 19},
-		tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionReduce, Target: 19},
-		tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionReduce, Target: 19},
-		tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionReduce, Target: 19},
-		tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionReduce, Target: 19},
-		tokens.TokenType("rparen"):         {Kind: PEMDASPlainParserActionReduce, Target: 19},
-		tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionReduce, Target: 19},
-	},
-	28: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 29},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 30},
-	},
-	29: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 29},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 30},
-	},
-	30: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
-	},
-	31: {
-		tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 12},
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 12},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 12},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 12},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 12},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 12},
-	},
-	32: {
-		tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 11},
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 11},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 11},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 11},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 11},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 11},
-	},
-	33: {
-		tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 5},
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionShift, Target: 16},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 5},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionShift, Target: 17},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 5},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionShift, Target: 18},
-	},
-	34: {
-		tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 4},
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionShift, Target: 16},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 4},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionShift, Target: 17},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 4},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionShift, Target: 18},
-	},
-	35: {
-		tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 8},
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 8},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 8},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 8},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 8},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 8},
-	},
-	36: {
-		tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 9},
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 9},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 9},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 9},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 9},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 9},
-	},
-	37: {
-		tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 7},
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 7},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 7},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 7},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 7},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 7},
-	},
-	38: {
-		tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 14},
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 14},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 14},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 14},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 14},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 14},
-	},
-	39: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
-	},
-	40: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 29},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 30},
-	},
-	41: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 29},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 30},
-	},
-	42: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 29},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 30},
-	},
-	43: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 29},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 30},
-	},
-	44: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 29},
-		tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 30},
-	},
-	45: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
-		tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 57},
-	},
-	46: {
-		tokens.TokenTypeEOF:                {Kind: PEMDASPlainParserActionReduce, Target: 17},
-		tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionReduce, Target: 17},
-		tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionReduce, Target: 17},
-		tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionReduce, Target: 17},
-		tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionReduce, Target: 17},
-		tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionReduce, Target: 17},
-		tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionReduce, Target: 17},
-	},
-	47: {
-		tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionShift, Target: 58},
-	},
-	48: {
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 12},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 12},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 12},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 12},
-		tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 12},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 12},
-	},
-	49: {
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 11},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 11},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 11},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 11},
-		tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 11},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 11},
-	},
-	50: {
-		tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 15},
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 15},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 15},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 15},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 15},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 15},
-	},
-	51: {
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionShift, Target: 42},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 5},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionShift, Target: 43},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 5},
-		tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 5},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionShift, Target: 44},
-	},
-	52: {
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionShift, Target: 42},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 4},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionShift, Target: 43},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 4},
-		tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 4},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionShift, Target: 44},
-	},
-	53: {
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 8},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 8},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 8},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 8},
-		tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 8},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 8},
-	},
-	54: {
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 9},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 9},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 9},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 9},
-		tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 9},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 9},
-	},
-	55: {
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 7},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 7},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 7},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 7},
-		tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 7},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 7},
-	},
-	56: {
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 14},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 14},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 14},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 14},
-		tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 14},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 14},
-	},
-	57: {
-		tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
-		tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
-	},
-	58: {
-		tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionReduce, Target: 17},
-		tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionReduce, Target: 17},
-		tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionReduce, Target: 17},
-		tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionReduce, Target: 17},
-		tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionReduce, Target: 17},
-		tokens.TokenType("rparen"):         {Kind: PEMDASPlainParserActionReduce, Target: 17},
-		tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionReduce, Target: 17},
-	},
-	59: {
-		tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 15},
-		tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 15},
-		tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 15},
-		tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 15},
-		tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 15},
-		tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 15},
-	},
-}
+// The action and goto tables can be large, and Go populates map literals at run time. Building them on
+// first use, rather than at package initialization, spares programs which link in this parser but don't
+// always use it.
 
-var PEMDASPlainParserGotos = map[int]map[asts.NodeType]int{
-	0: {
-		asts.NodeType("AddSubTerm"):           1,
-		asts.NodeType("ExponentiationTerm"):   2,
-		asts.NodeType("MulDivTerm"):           3,
-		asts.NodeType("ParenTerm"):            4,
-		asts.NodeType("PrecedenceChainEnd"):   5,
-		asts.NodeType("PrecedenceChainStart"): 6,
-		asts.NodeType("Root"):                 7,
-		asts.NodeType("Rvalue"):               8,
-		asts.NodeType("UnaryTerm"):            9,
-	},
-	11: {
-		asts.NodeType("AddSubTerm"):           20,
-		asts.NodeType("ExponentiationTerm"):   21,
-		asts.NodeType("MulDivTerm"):           22,
-		asts.NodeType("ParenTerm"):            23,
-		asts.NodeType("PrecedenceChainEnd"):   24,
-		asts.NodeType("PrecedenceChainStart"): 25,
-		asts.NodeType("UnaryTerm"):            26,
-	},
-	12: {
-		asts.NodeType("ExponentiationTerm"): 2,
-		asts.NodeType("ParenTerm"):          4,
-		asts.NodeType("PrecedenceChainEnd"): 5,
-		asts.NodeType("UnaryTerm"):          31,
-	},
-	13: {
-		asts.NodeType("ExponentiationTerm"): 32,
-		asts.NodeType("ParenTerm"):          4,
-		asts.NodeType("PrecedenceChainEnd"): 5,
-	},
-	14: {
-		asts.NodeType("ExponentiationTerm"): 2,
-		asts.NodeType("MulDivTerm"):         33,
-		asts.NodeType("ParenTerm"):          4,
-		asts.NodeType("PrecedenceChainEnd"): 5,
-		asts.NodeType("UnaryTerm"):          9,
-	},
-	15: {
-		asts.NodeType("ExponentiationTerm"): 2,
-		asts.NodeType("MulDivTerm"):         34,
-		asts.NodeType("ParenTerm"):          4,
-		asts.NodeType("PrecedenceChainEnd"): 5,
-		asts.NodeType("UnaryTerm"):          9,
-	},
-	16: {
-		asts.NodeType("ExponentiationTerm"): 2,
-		asts.NodeType("ParenTerm"):          4,
-		asts.NodeType("PrecedenceChainEnd"): 5,
-		asts.NodeType("UnaryTerm"):          35,
-	},
-	17: {
-		asts.NodeType("ExponentiationTerm"): 2,
-		asts.NodeType("ParenTerm"):          4,
-		asts.NodeType("PrecedenceChainEnd"): 5,
-		asts.NodeType("UnaryTerm"):          36,
-	},
-	18: {
-		asts.NodeType("ExponentiationTerm"): 2,
-		asts.NodeType("ParenTerm"):          4,
-		asts.NodeType("PrecedenceChainEnd"): 5,
-		asts.NodeType("UnaryTerm"):          37,
-	},
-	19: {
-		asts.NodeType("ExponentiationTerm"): 38,
-		asts.NodeType("ParenTerm"):          4,
-		asts.NodeType("PrecedenceChainEnd"): 5,
-	},
-	28: {
-		asts.NodeType("AddSubTerm"):           20,
-		asts.NodeType("ExponentiationTerm"):   21,
-		asts.NodeType("MulDivTerm"):           22,
-		asts.NodeType("ParenTerm"):            23,
-		asts.NodeType("PrecedenceChainEnd"):   24,
-		asts.NodeType("PrecedenceChainStart"): 47,
-		asts.NodeType("UnaryTerm"):            26,
-	},
-	29: {
-		asts.NodeType("ExponentiationTerm"): 21,
-		asts.NodeType("ParenTerm"):          23,
-		asts.NodeType("PrecedenceChainEnd"): 24,
-		asts.NodeType("UnaryTerm"):          48,
-	},
-	30: {
-		asts.NodeType("ExponentiationTerm"): 49,
-		asts.NodeType("ParenTerm"):          23,
-		asts.NodeType("PrecedenceChainEnd"): 24,
-	},
-	39: {
-		asts.NodeType("ExponentiationTerm"): 50,
-		asts.NodeType("ParenTerm"):          4,
-		asts.NodeType("PrecedenceChainEnd"): 5,
-	},
-	40: {
-		asts.NodeType("ExponentiationTerm"): 21,
-		asts.NodeType("MulDivTerm"):         51,
-		asts.NodeType("ParenTerm"):          23,
-		asts.NodeType("PrecedenceChainEnd"): 24,
-		asts.NodeType("UnaryTerm"):          26,
-	},
-	41: {
-		asts.NodeType("ExponentiationTerm"): 21,
-		asts.NodeType("MulDivTerm"):         52,
-		asts.NodeType("ParenTerm"):          23,
-		asts.NodeType("PrecedenceChainEnd"): 24,
-		asts.NodeType("UnaryTerm"):          26,
-	},
-	42: {
-		asts.NodeType("ExponentiationTerm"): 21,
-		asts.NodeType("ParenTerm"):          23,
-		asts.NodeType("PrecedenceChainEnd"): 24,
-		asts.NodeType("UnaryTerm"):          53,
-	},
-	43: {
-		asts.NodeType("ExponentiationTerm"): 21,
-		asts.NodeType("ParenTerm"):          23,
-		asts.NodeType("PrecedenceChainEnd"): 24,
-		asts.NodeType("UnaryTerm"):          54,
-	},
-	44: {
-		asts.NodeType("ExponentiationTerm"): 21,
-		asts.NodeType("ParenTerm"):          23,
-		asts.NodeType("PrecedenceChainEnd"): 24,
-		asts.NodeType("UnaryTerm"):          55,
-	},
-	45: {
-		asts.NodeType("ExponentiationTerm"): 56,
-		asts.NodeType("ParenTerm"):          23,
-		asts.NodeType("PrecedenceChainEnd"): 24,
-	},
-	57: {
-		asts.NodeType("ExponentiationTerm"): 59,
-		asts.NodeType("ParenTerm"):          23,
-		asts.NodeType("PrecedenceChainEnd"): 24,
-	},
-}
+// PEMDASPlainParserActions returns the action table, which is built on the first call.
+var PEMDASPlainParserActions = sync.OnceValue(func() map[int]map[tokens.TokenType]PEMDASPlainParserAction {
+	return map[int]map[tokens.TokenType]PEMDASPlainParserAction{
+		0: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 12},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 13},
+		},
+		1: {
+			tokens.TokenTypeEOF:             {Kind: PEMDASPlainParserActionReduce, Target: 3},
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionReduce, Target: 3},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionReduce, Target: 3},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 14},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 15},
+		},
+		2: {
+			tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 13},
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 13},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 13},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 13},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 13},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 13},
+		},
+		3: {
+			tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 6},
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionShift, Target: 16},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 6},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionShift, Target: 17},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 6},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionShift, Target: 18},
+		},
+		4: {
+			tokens.TokenTypeEOF:                {Kind: PEMDASPlainParserActionReduce, Target: 16},
+			tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionReduce, Target: 16},
+			tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionShift, Target: 19},
+			tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionReduce, Target: 16},
+			tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionReduce, Target: 16},
+			tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionReduce, Target: 16},
+			tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionReduce, Target: 16},
+		},
+		5: {
+			tokens.TokenTypeEOF:                {Kind: PEMDASPlainParserActionReduce, Target: 18},
+			tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionReduce, Target: 18},
+			tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionReduce, Target: 18},
+			tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionReduce, Target: 18},
+			tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionReduce, Target: 18},
+			tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionReduce, Target: 18},
+			tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionReduce, Target: 18},
+		},
+		6: {
+			tokens.TokenTypeEOF:             {Kind: PEMDASPlainParserActionReduce, Target: 2},
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionReduce, Target: 2},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionReduce, Target: 2},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionReduce, Target: 2},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionReduce, Target: 2},
+		},
+		7: {
+			tokens.TokenTypeEOF:                {Kind: PEMDASPlainParserActionAccept},
+			tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionAcceptAndYield},
+			tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionAcceptAndYield},
+			tokens.TokenType("int_literal"):    {Kind: PEMDASPlainParserActionAcceptAndYield},
+			tokens.TokenType("lparen"):         {Kind: PEMDASPlainParserActionAcceptAndYield},
+			tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionAcceptAndYield},
+			tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionAcceptAndYield},
+			tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionAcceptAndYield},
+			tokens.TokenType("rparen"):         {Kind: PEMDASPlainParserActionAcceptAndYield},
+			tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionAcceptAndYield},
+		},
+		8: {
+			tokens.TokenTypeEOF:                {Kind: PEMDASPlainParserActionReduce, Target: 1},
+			tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionAcceptAndYield},
+			tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionAcceptAndYield},
+			tokens.TokenType("int_literal"):    {Kind: PEMDASPlainParserActionAcceptAndYield},
+			tokens.TokenType("lparen"):         {Kind: PEMDASPlainParserActionAcceptAndYield},
+			tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionAcceptAndYield},
+			tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionAcceptAndYield},
+			tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionAcceptAndYield},
+			tokens.TokenType("rparen"):         {Kind: PEMDASPlainParserActionAcceptAndYield},
+			tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionAcceptAndYield},
+		},
+		9: {
+			tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 10},
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 10},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 10},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 10},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 10},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 10},
+		},
+		10: {
+			tokens.TokenTypeEOF:                {Kind: PEMDASPlainParserActionReduce, Target: 19},
+			tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionReduce, Target: 19},
+			tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionReduce, Target: 19},
+			tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionReduce, Target: 19},
+			tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionReduce, Target: 19},
+			tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionReduce, Target: 19},
+			tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionReduce, Target: 19},
+		},
+		11: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 29},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 30},
+		},
+		12: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 12},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 13},
+		},
+		13: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
+		},
+		14: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 12},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 13},
+		},
+		15: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 12},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 13},
+		},
+		16: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 12},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 13},
+		},
+		17: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 12},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 13},
+		},
+		18: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 12},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 13},
+		},
+		19: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 39},
+		},
+		20: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionReduce, Target: 3},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionReduce, Target: 3},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 40},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 41},
+			tokens.TokenType("rparen"):      {Kind: PEMDASPlainParserActionReduce, Target: 3},
+		},
+		21: {
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 13},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 13},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 13},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 13},
+			tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 13},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 13},
+		},
+		22: {
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionShift, Target: 42},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 6},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionShift, Target: 43},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 6},
+			tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 6},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionShift, Target: 44},
+		},
+		23: {
+			tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionReduce, Target: 16},
+			tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionShift, Target: 45},
+			tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionReduce, Target: 16},
+			tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionReduce, Target: 16},
+			tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionReduce, Target: 16},
+			tokens.TokenType("rparen"):         {Kind: PEMDASPlainParserActionReduce, Target: 16},
+			tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionReduce, Target: 16},
+		},
+		24: {
+			tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionReduce, Target: 18},
+			tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionReduce, Target: 18},
+			tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionReduce, Target: 18},
+			tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionReduce, Target: 18},
+			tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionReduce, Target: 18},
+			tokens.TokenType("rparen"):         {Kind: PEMDASPlainParserActionReduce, Target: 18},
+			tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionReduce, Target: 18},
+		},
+		25: {
+			tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionShift, Target: 46},
+		},
+		26: {
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 10},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 10},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 10},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 10},
+			tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 10},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 10},
+		},
+		27: {
+			tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionReduce, Target: 19},
+			tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionReduce, Target: 19},
+			tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionReduce, Target: 19},
+			tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionReduce, Target: 19},
+			tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionReduce, Target: 19},
+			tokens.TokenType("rparen"):         {Kind: PEMDASPlainParserActionReduce, Target: 19},
+			tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionReduce, Target: 19},
+		},
+		28: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 29},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 30},
+		},
+		29: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 29},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 30},
+		},
+		30: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
+		},
+		31: {
+			tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 12},
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 12},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 12},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 12},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 12},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 12},
+		},
+		32: {
+			tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 11},
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 11},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 11},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 11},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 11},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 11},
+		},
+		33: {
+			tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 5},
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionShift, Target: 16},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 5},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionShift, Target: 17},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 5},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionShift, Target: 18},
+		},
+		34: {
+			tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 4},
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionShift, Target: 16},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 4},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionShift, Target: 17},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 4},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionShift, Target: 18},
+		},
+		35: {
+			tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 8},
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 8},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 8},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 8},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 8},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 8},
+		},
+		36: {
+			tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 9},
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 9},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 9},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 9},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 9},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 9},
+		},
+		37: {
+			tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 7},
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 7},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 7},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 7},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 7},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 7},
+		},
+		38: {
+			tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 14},
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 14},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 14},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 14},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 14},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 14},
+		},
+		39: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 10},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 11},
+		},
+		40: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 29},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 30},
+		},
+		41: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 29},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 30},
+		},
+		42: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 29},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 30},
+		},
+		43: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 29},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 30},
+		},
+		44: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 29},
+			tokens.TokenType("plus"):        {Kind: PEMDASPlainParserActionShift, Target: 30},
+		},
+		45: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
+			tokens.TokenType("minus"):       {Kind: PEMDASPlainParserActionShift, Target: 57},
+		},
+		46: {
+			tokens.TokenTypeEOF:                {Kind: PEMDASPlainParserActionReduce, Target: 17},
+			tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionReduce, Target: 17},
+			tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionReduce, Target: 17},
+			tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionReduce, Target: 17},
+			tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionReduce, Target: 17},
+			tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionReduce, Target: 17},
+			tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionReduce, Target: 17},
+		},
+		47: {
+			tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionShift, Target: 58},
+		},
+		48: {
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 12},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 12},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 12},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 12},
+			tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 12},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 12},
+		},
+		49: {
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 11},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 11},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 11},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 11},
+			tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 11},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 11},
+		},
+		50: {
+			tokens.TokenTypeEOF:        {Kind: PEMDASPlainParserActionReduce, Target: 15},
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 15},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 15},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 15},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 15},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 15},
+		},
+		51: {
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionShift, Target: 42},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 5},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionShift, Target: 43},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 5},
+			tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 5},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionShift, Target: 44},
+		},
+		52: {
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionShift, Target: 42},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 4},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionShift, Target: 43},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 4},
+			tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 4},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionShift, Target: 44},
+		},
+		53: {
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 8},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 8},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 8},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 8},
+			tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 8},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 8},
+		},
+		54: {
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 9},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 9},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 9},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 9},
+			tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 9},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 9},
+		},
+		55: {
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 7},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 7},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 7},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 7},
+			tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 7},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 7},
+		},
+		56: {
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 14},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 14},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 14},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 14},
+			tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 14},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 14},
+		},
+		57: {
+			tokens.TokenType("int_literal"): {Kind: PEMDASPlainParserActionShift, Target: 27},
+			tokens.TokenType("lparen"):      {Kind: PEMDASPlainParserActionShift, Target: 28},
+		},
+		58: {
+			tokens.TokenType("divide"):         {Kind: PEMDASPlainParserActionReduce, Target: 17},
+			tokens.TokenType("exponentiation"): {Kind: PEMDASPlainParserActionReduce, Target: 17},
+			tokens.TokenType("minus"):          {Kind: PEMDASPlainParserActionReduce, Target: 17},
+			tokens.TokenType("modulo"):         {Kind: PEMDASPlainParserActionReduce, Target: 17},
+			tokens.TokenType("plus"):           {Kind: PEMDASPlainParserActionReduce, Target: 17},
+			tokens.TokenType("rparen"):         {Kind: PEMDASPlainParserActionReduce, Target: 17},
+			tokens.TokenType("times"):          {Kind: PEMDASPlainParserActionReduce, Target: 17},
+		},
+		59: {
+			tokens.TokenType("divide"): {Kind: PEMDASPlainParserActionReduce, Target: 15},
+			tokens.TokenType("minus"):  {Kind: PEMDASPlainParserActionReduce, Target: 15},
+			tokens.TokenType("modulo"): {Kind: PEMDASPlainParserActionReduce, Target: 15},
+			tokens.TokenType("plus"):   {Kind: PEMDASPlainParserActionReduce, Target: 15},
+			tokens.TokenType("rparen"): {Kind: PEMDASPlainParserActionReduce, Target: 15},
+			tokens.TokenType("times"):  {Kind: PEMDASPlainParserActionReduce, Target: 15},
+		},
+	}
+})
+
+// PEMDASPlainParserGotos returns the goto table, which is built on the first call.
+var PEMDASPlainParserGotos = sync.OnceValue(func() map[int]map[asts.NodeType]int {
+	return map[int]map[asts.NodeType]int{
+		0: {
+			asts.NodeType("AddSubTerm"):           1,
+			asts.NodeType("ExponentiationTerm"):   2,
+			asts.NodeType("MulDivTerm"):           3,
+			asts.NodeType("ParenTerm"):            4,
+			asts.NodeType("PrecedenceChainEnd"):   5,
+			asts.NodeType("PrecedenceChainStart"): 6,
+			asts.NodeType("Root"):                 7,
+			asts.NodeType("Rvalue"):               8,
+			asts.NodeType("UnaryTerm"):            9,
+		},
+		11: {
+			asts.NodeType("AddSubTerm"):           20,
+			asts.NodeType("ExponentiationTerm"):   21,
+			asts.NodeType("MulDivTerm"):           22,
+			asts.NodeType("ParenTerm"):            23,
+			asts.NodeType("PrecedenceChainEnd"):   24,
+			asts.NodeType("PrecedenceChainStart"): 25,
+			asts.NodeType("UnaryTerm"):            26,
+		},
+		12: {
+			asts.NodeType("ExponentiationTerm"): 2,
+			asts.NodeType("ParenTerm"):          4,
+			asts.NodeType("PrecedenceChainEnd"): 5,
+			asts.NodeType("UnaryTerm"):          31,
+		},
+		13: {
+			asts.NodeType("ExponentiationTerm"): 32,
+			asts.NodeType("ParenTerm"):          4,
+			asts.NodeType("PrecedenceChainEnd"): 5,
+		},
+		14: {
+			asts.NodeType("ExponentiationTerm"): 2,
+			asts.NodeType("MulDivTerm"):         33,
+			asts.NodeType("ParenTerm"):          4,
+			asts.NodeType("PrecedenceChainEnd"): 5,
+			asts.NodeType("UnaryTerm"):          9,
+		},
+		15: {
+			asts.NodeType("ExponentiationTerm"): 2,
+			asts.NodeType("MulDivTerm"):         34,
+			asts.NodeType("ParenTerm"):          4,
+			asts.NodeType("PrecedenceChainEnd"): 5,
+			asts.NodeType("UnaryTerm"):          9,
+		},
+		16: {
+			asts.NodeType("ExponentiationTerm"): 2,
+			asts.NodeType("ParenTerm"):          4,
+			asts.NodeType("PrecedenceChainEnd"): 5,
+			asts.NodeType("UnaryTerm"):          35,
+		},
+		17: {
+			asts.NodeType("ExponentiationTerm"): 2,
+			asts.NodeType("ParenTerm"):          4,
+			asts.NodeType("PrecedenceChainEnd"): 5,
+			asts.NodeType("UnaryTerm"):          36,
+		},
+		18: {
+			asts.NodeType("ExponentiationTerm"): 2,
+			asts.NodeType("ParenTerm"):          4,
+			asts.NodeType("PrecedenceChainEnd"): 5,
+			asts.NodeType("UnaryTerm"):          37,
+		},
+		19: {
+			asts.NodeType("ExponentiationTerm"): 38,
+			asts.NodeType("ParenTerm"):          4,
+			asts.NodeType("PrecedenceChainEnd"): 5,
+		},
+		28: {
+			asts.NodeType("AddSubTerm"):           20,
+			asts.NodeType("ExponentiationTerm"):   21,
+			asts.NodeType("MulDivTerm"):           22,
+			asts.NodeType("ParenTerm"):            23,
+			asts.NodeType("PrecedenceChainEnd"):   24,
+			asts.NodeType("PrecedenceChainStart"): 47,
+			asts.NodeType("UnaryTerm"):            26,
+		},
+		29: {
+			asts.NodeType("ExponentiationTerm"): 21,
+			asts.NodeType("ParenTerm"):          23,
+			asts.NodeType("PrecedenceChainEnd"): 24,
+			asts.NodeType("UnaryTerm"):          48,
+		},
+		30: {
+			asts.NodeType("ExponentiationTerm"): 49,
+			asts.NodeType("ParenTerm"):          23,
+			asts.NodeType("PrecedenceChainEnd"): 24,
+		},
+		39: {
+			asts.NodeType("ExponentiationTerm"): 50,
+			asts.NodeType("ParenTerm"):          4,
+			asts.NodeType("PrecedenceChainEnd"): 5,
+		},
+		40: {
+			asts.NodeType("ExponentiationTerm"): 21,
+			asts.NodeType("MulDivTerm"):         51,
+			asts.NodeType("ParenTerm"):          23,
+			asts.NodeType("PrecedenceChainEnd"): 24,
+			asts.NodeType("UnaryTerm"):          26,
+		},
+		41: {
+			asts.NodeType("ExponentiationTerm"): 21,
+			asts.NodeType("MulDivTerm"):         52,
+			asts.NodeType("ParenTerm"):          23,
+			asts.NodeType("PrecedenceChainEnd"): 24,
+			asts.NodeType("UnaryTerm"):          26,
+		},
+		42: {
+			asts.NodeType("ExponentiationTerm"): 21,
+			asts.NodeType("ParenTerm"):          23,
+			asts.NodeType("PrecedenceChainEnd"): 24,
+			asts.NodeType("UnaryTerm"):          53,
+		},
+		43: {
+			asts.NodeType("ExponentiationTerm"): 21,
+			asts.NodeType("ParenTerm"):          23,
+			asts.NodeType("PrecedenceChainEnd"): 24,
+			asts.NodeType("UnaryTerm"):          54,
+		},
+		44: {
+			asts.NodeType("ExponentiationTerm"): 21,
+			asts.NodeType("ParenTerm"):          23,
+			asts.NodeType("PrecedenceChainEnd"): 24,
+			asts.NodeType("UnaryTerm"):          55,
+		},
+		45: {
+			asts.NodeType("ExponentiationTerm"): 56,
+			asts.NodeType("ParenTerm"):          23,
+			asts.NodeType("PrecedenceChainEnd"): 24,
+		},
+		57: {
+			asts.NodeType("ExponentiationTerm"): 59,
+			asts.NodeType("ParenTerm"):          23,
+			asts.NodeType("PrecedenceChainEnd"): 24,
+		},
+	}
+})
 
 var PEMDASPlainParserProductions = []PEMDASPlainParserProduction{
 	{lhs: asts.NodeType("__pgpg_start_1"), rhsCount: 1},

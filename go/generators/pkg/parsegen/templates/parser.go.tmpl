@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	liblexers "github.com/johnkerl/pgpg/go/lib/pkg/lexers"
 	"github.com/johnkerl/pgpg/go/lib/pkg/asts"
@@ -30,6 +31,8 @@ func (parser *{{.TypeName}}) Parse(lexer liblexers.AbstractLexer, astMode string
 	if lexer == nil {
 		return nil, fmt.Errorf("parser: nil lexer")
 	}
+	actionTable := {{.TypeName}}Actions()
+	gotoTable := {{.TypeName}}Gotos()
 	stateStack := []int{0}
 	nodeStack := []*asts.ASTNode{}
 	lookahead := lexer.Scan()
@@ -44,7 +47,7 @@ func (parser *{{.TypeName}}) Parse(lexer liblexers.AbstractLexer, astMode string
 			return nil, fmt.Errorf("lexer error: %s", string(lookahead.Lexeme))
 		}
 		state := stateStack[len(stateStack)-1]
-		action, ok := {{.TypeName}}Actions[state][lookahead.Type]
+		action, ok := actionTable[state][lookahead.Type]
 		if !ok {
 			return nil, fmt.Errorf("parse error: unexpected %s (%q)", lookahead.Type, string(lookahead.Lexeme))
 		}
@@ -189,7 +192,7 @@ func (parser *{{.TypeName}}) Parse(lexer liblexers.AbstractLexer, astMode string
 				nodeStack = append(nodeStack, node)
 			}
 			state = stateStack[len(stateStack)-1]
-			nextState, ok := {{.TypeName}}Gotos[state][prod.lhs]
+			nextState, ok := gotoTable[state][prod.lhs]
 			if !ok {
 				return nil, fmt.Errorf("parse error: missing goto for %s", prod.lhs)
 			}
@@ -222,6 +225,8 @@ func (parser *{{.TypeName}}) ParseOne(lexer liblexers.AbstractLexer, astMode str
 	if lexer == nil {
 		return nil, false, fmt.Errorf("parser: nil lexer")
 	}
+	actionTable := {{.TypeName}}Actions()
+	gotoTable := {{.TypeName}}Gotos()
 	stateStack := []int{0}
 	nodeStack := []*asts.ASTNode{}
 	var lookahead *tokens.Token
@@ -242,7 +247,7 @@ func (parser *{{.TypeName}}) ParseOne(lexer liblexers.AbstractLexer, astMode str
 			return nil, false, fmt.Errorf("lexer error: %s", string(lookahead.Lexeme))
 		}
 		state := stateStack[len(stateStack)-1]
-		action, ok := {{.TypeName}}Actions[state][lookahead.Type]
+		action, ok := actionTable[state][lookahead.Type]
 		if !ok {
 			return nil, false, fmt.Errorf("parse error: unexpected %s (%q)", lookahead.Type, string(lookahead.Lexeme))
 		}
@@ -387,7 +392,7 @@ func (parser *{{.TypeName}}) ParseOne(lexer liblexers.AbstractLexer, astMode str
 				nodeStack = append(nodeStack, node)
 			}
 			state = stateStack[len(stateStack)-1]
-			nextState, ok := {{.TypeName}}Gotos[state][prod.lhs]
+			nextState, ok := gotoTable[state][prod.lhs]
 			if !ok {
 				return nil, false, fmt.Errorf("parse error: missing goto for %s", prod.lhs)
 			}
@@ -552,25 +557,35 @@ type {{.TypeName}}Production struct {
 }
 {{- end }}
 
-var {{.TypeName}}Actions = map[int]map[tokens.TokenType]{{.TypeName}}Action{
-{{- range .Actions }}
-	{{.State}}: {
-{{- range .Entries }}
-		{{.TerminalLiteral}}: {Kind: {{.KindLiteral}}{{if .HasTarget}}, Target: {{.Target}}{{end}}},
-{{- end }}
-	},
-{{- end }}
-}
+// The action and goto tables can be large, and Go populates map literals at run time. Building them on
+// first use, rather than at package initialization, spares programs which link in this parser but don't
+// always use it.
 
-var {{.TypeName}}Gotos = map[int]map[asts.NodeType]int{
-{{- range .Gotos }}
-	{{.State}}: {
+// {{.TypeName}}Actions returns the action table, which is built on the first call.
+var {{.TypeName}}Actions = sync.OnceValue(func() map[int]map[tokens.TokenType]{{.TypeName}}Action {
+	return map[int]map[tokens.TokenType]{{.TypeName}}Action{
+{{- range .Actions }}
+		{{.State}}: {
 {{- range .Entries }}
-		{{.NontermLiteral}}: {{.Target}},
+			{{.TerminalLiteral}}: {Kind: {{.KindLiteral}}{{if .HasTarget}}, Target: {{.Target}}{{end}}},
 {{- end }}
-	},
+		},
 {{- end }}
-}
+	}
+})
+
+// {{.TypeName}}Gotos returns the goto table, which is built on the first call.
+var {{.TypeName}}Gotos = sync.OnceValue(func() map[int]map[asts.NodeType]int {
+	return map[int]map[asts.NodeType]int{
+{{- range .Gotos }}
+		{{.State}}: {
+{{- range .Entries }}
+			{{.NontermLiteral}}: {{.Target}},
+{{- end }}
+		},
+{{- end }}
+	}
+})
 
 var {{.TypeName}}Productions = []{{.TypeName}}Production{
 {{- range .Productions }}
