@@ -11,16 +11,16 @@ hand-written recursive-descent parsers and a full generator pipeline.
 ## Build Commands
 
 ```bash
-# Build everything (go lib+generators+bin, apps/go/generated, apps/go) and run tests
+# Build everything (go lib+generators+bin, apps/go/generated, apps/go), and run tests
 make
-make -C go test
-make -C apps/go test
+make test
 
 # Build and test individual parts
 make -C go              # Build lib, generators, and install binaries to go/bin/
 make -C go test         # Run go (lib + generators) tests
 make -C apps/go/generated  # Generate lexers and parsers from BNF (uses go/bin/*)
 make -C apps/go         # Build CLI runner tools (uses go.work → local go/)
+make -C apps/go test    # Run sample-app tests
 
 # Format code
 make -C go fmt
@@ -28,17 +28,17 @@ make -C apps/go/generated fmt
 make -C apps/go fmt
 
 # Static analysis (requires: go install honnef.co/go/tools/cmd/staticcheck@latest)
-make -C go staticcheck  # if added to go/Makefile
+make -C go staticcheck
 
 # Pre-push check (fmt + build + test)
-make -C go dev          # if added to go/Makefile
+make -C go dev
 ```
 
 ## Running a Single Test
 
 ```bash
 cd go && go test ./lib/pkg/lexers/ -run TestEBNFLexer
-cd go && go test ./generators/pkg/lexgen/ -run TestCodegen
+cd go && go test ./generators/pkg/lexgen/ -run TestGenerateGoLexerCode
 ```
 
 ## Testing Parsers Interactively
